@@ -1,0 +1,132 @@
+<!doctype html>
+<!--
+Camera Coach team finder: https://camera.skidspets.se (GitHub Pages, public repo iceproo/cc; this file is the
+source, copied there). The printed QR code is http://camera.skidspets.se:
+- on a camera's own WiFi the camera's DNS answers that name itself, so the app opens directly;
+- on a WiFi with internet this page opens: type the team (remembered on this phone) and it goes to
+  http://skidspets-cc-<team>.local, the camera of that team on the same WiFi. ?team=<name> goes there at once.
+Nothing secret here: each camera asks for its own coach password.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Camera Coach – find your camera</title>
+<style>
+    :root {
+        --fg: #1b1f24; --muted: #57606a; --border: #d0d7de; --primary: #0b5cad; --bg: #fff; --soft: #f3f5f7;
+        --tap: 44px; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--fg);
+    }
+    body { margin: 0; background: var(--bg); }
+    main { max-width: 480px; margin: 0 auto; padding: 24px 16px 40px; display: flex; flex-direction: column; gap: 16px; }
+    h1 { font-size: 1.4rem; margin: 0; }
+    p { margin: 0; line-height: 1.45; }
+    .help { color: var(--muted); font-size: 0.92rem; }
+    form { display: flex; flex-direction: column; gap: 8px; }
+    label { font-weight: 600; font-size: 0.95rem; }
+    input { min-height: var(--tap); font-size: 1.05rem; padding: 0 12px; border: 1px solid var(--border);
+            border-radius: 8px; }
+    button, .btn { min-height: var(--tap); font-size: 1rem; font-weight: 600; border-radius: 8px; cursor: pointer;
+                   display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+    .btn--primary { background: var(--primary); color: #fff; border: 0; }
+    .btn--secondary { background: var(--bg); color: var(--primary); border: 1px solid var(--primary); padding: 0 14px; }
+    #address { font-weight: 600; word-break: break-all; }
+    #recent { display: flex; flex-wrap: wrap; gap: 8px; }
+    .card { background: var(--soft); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+    a { color: var(--primary); }
+</style>
+</head>
+<body>
+<main>
+    <h1>Camera Coach</h1>
+    <p>Open your team's camera. Your phone must be on the same WiFi as the camera.</p>
+
+    <div id="recentBox" hidden>
+        <p class="help">Last used on this phone:</p>
+        <div id="recent"></div>
+    </div>
+
+    <form id="teamForm">
+        <label for="teamInput">Team name</label>
+        <input id="teamInput" type="text" maxlength="40" autocomplete="off" autocapitalize="off" autocorrect="off"
+               spellcheck="false" required placeholder="e.g. skidspets-u16">
+        <p class="help">Goes to <span id="address">http://skidspets-cc-&lt;team&gt;.local</span></p>
+        <button class="btn--primary" type="submit">Open the camera</button>
+    </form>
+
+    <div class="card">
+        <p><strong>On the camera's own WiFi</strong> (called skidspets-cc-…)?</p>
+        <p class="help">Open <a href="http://10.42.0.1/">http://10.42.0.1</a>. Scanning the QR code there opens
+            the camera directly.</p>
+    </div>
+    <div class="card">
+        <p><strong>It doesn't open?</strong></p>
+        <p class="help">Check that the phone is on the same WiFi as the camera, and the team name (Settings →
+            "Network and upload" on the camera). Some phones can't open ".local" addresses: use the number address
+            shown there instead (http://192.168.…). The camera asks for the coach password.</p>
+    </div>
+</main>
+<script>
+    const KEY = "cameraCoachTeams"
+    const teamInput = document.getElementById("teamInput")
+
+    // Same as services/team_service.py slugify: "Skidspets Åre U16" → "skidspets-are-u16"
+    function teamSlug(name) {
+        return name.trim().toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "")
+            .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 19).replace(/-+$/, "")
+    }
+
+    function address(slug) {
+        return `http://skidspets-cc-${slug}.local/`
+    }
+
+    function recentTeams() {
+        try {
+            return JSON.parse(localStorage.getItem(KEY)) || []
+        } catch (error) {
+            return []
+        }
+    }
+
+    function open(slug) {
+        if (!slug) {
+            return
+        }
+        const teams = [slug, ...recentTeams().filter(team => team !== slug)].slice(0, 5)
+        try {
+            localStorage.setItem(KEY, JSON.stringify(teams))
+        } catch (error) { /* Private mode: not remembered */ }
+        location.href = address(slug)
+    }
+
+    function renderRecent() {
+        const teams = recentTeams()
+        document.getElementById("recentBox").hidden = teams.length === 0
+        document.getElementById("recent").replaceChildren(...teams.map(slug => {
+            const button = document.createElement("button")
+            button.type = "button"
+            button.className = "btn--secondary"
+            button.textContent = slug
+            button.addEventListener("click", () => open(slug))
+            return button
+        }))
+    }
+
+    teamInput.addEventListener("input", () => {
+        document.getElementById("address").textContent = address(teamSlug(teamInput.value) || "<team>")
+    })
+    document.getElementById("teamForm").addEventListener("submit", event => {
+        event.preventDefault()
+        open(teamSlug(teamInput.value))
+    })
+
+    // A team's own QR code: camera.skidspets.se/?team=u16
+    const fromLink = teamSlug(new URLSearchParams(location.search).get("team") || "")
+    if (fromLink) {
+        open(fromLink)
+    } else {
+        renderRecent()
+    }
+</script>
+</body>
+</html>
